@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 600" width="480" height="600">
+  <defs>
+    <radialGradient id="bg4" cx="70%" cy="75%" r="90%">
+      <stop offset="0%" stop-color="#3a0410"/>
+      <stop offset="55%" stop-color="#180207"/>
+      <stop offset="100%" stop-color="#040001"/>
+    </radialGradient>
+    <radialGradient id="glow4" cx="50%" cy="45%" r="34%">
+      <stop offset="0%" stop-color="#ff3f8e" stop-opacity="0.55"/>
+      <stop offset="100%" stop-color="#ff3f8e" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="soft4" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="6"/>
+    </filter>
+  </defs>
+  <rect width="480" height="600" fill="url(#bg4)"/>
+  <circle cx="240" cy="260" r="150" fill="url(#glow4)"/>
+  <g opacity="0.5" filter="url(#soft4)">
+    <circle cx="100" cy="110" r="3" fill="#ffd7e6"/>
+    <circle cx="370" cy="150" r="2" fill="#fff"/>
+    <circle cx="410" cy="460" r="3" fill="#ffb6cf"/>
+    <circle cx="70" cy="440" r="3" fill="#ffd7e6"/>
+  </g>
+  <path d="M240 320 C240 320 150 250 150 190 C150 150 185 130 215 145 C230 152 240 170 240 170 C240 170 250 152 265 145 C295 130 330 150 330 190 C330 250 240 320 240 320 Z"
+    fill="none" stroke="#ff1f4f" stroke-width="2.5" opacity="0.8" transform="rotate(3 240 220)"/>
+  <text x="240" y="470" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-style="italic" font-size="30" fill="#ffe3ee" opacity="0.8" letter-spacing="3">My Love</text>
+</svg>

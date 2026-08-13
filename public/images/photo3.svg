@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 600" width="480" height="600">
+  <defs>
+    <radialGradient id="bg3" cx="30%" cy="70%" r="90%">
+      <stop offset="0%" stop-color="#33051a"/>
+      <stop offset="55%" stop-color="#160208"/>
+      <stop offset="100%" stop-color="#040001"/>
+    </radialGradient>
+    <radialGradient id="glow3" cx="50%" cy="48%" r="36%">
+      <stop offset="0%" stop-color="#ff6fae" stop-opacity="0.5"/>
+      <stop offset="100%" stop-color="#ff6fae" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="soft3" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="6"/>
+    </filter>
+  </defs>
+  <rect width="480" height="600" fill="url(#bg3)"/>
+  <circle cx="240" cy="280" r="155" fill="url(#glow3)"/>
+  <g opacity="0.5" filter="url(#soft3)">
+    <circle cx="140" cy="80" r="3" fill="#ffd7e6"/>
+    <circle cx="350" cy="110" r="3" fill="#ffb6cf"/>
+    <circle cx="400" cy="500" r="3" fill="#ffd7e6"/>
+    <circle cx="90" cy="470" r="2" fill="#fff"/>
+    <circle cx="240" cy="140" r="2" fill="#fff"/>
+  </g>
+  <path d="M240 300 C240 300 165 245 165 195 C165 162 192 145 218 158 C231 165 240 180 240 180 C240 180 249 165 262 158 C288 145 315 162 315 195 C315 245 240 300 240 300 Z"
+    fill="none" stroke="#ff6fae" stroke-width="2" opacity="0.7" transform="rotate(-4 240 240)"/>
+  <text x="240" y="450" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-style="italic" font-size="30" fill="#ffe3ee" opacity="0.85" letter-spacing="3">You &amp; Me</text>
+</svg>

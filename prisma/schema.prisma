@@ -1,0 +1,72 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mongodb"
+  url      = env("DATABASE_URL")
+}
+
+model Admin {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  email     String   @unique
+  password  String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Pendant {
+  id            String   @id @default(auto()) @map("_id") @db.ObjectId
+  slug          String   @unique
+  customerName  String
+  recipientName String
+  title         String
+  subtitle      String?
+  message       String
+  endingMessage String?
+  signature     String?
+  specialDate   String?
+  templateId    String
+  status        PendantStatus @default(DRAFT)
+  musicEnabled  Boolean       @default(false)
+  photos        Photo[]
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  publishedAt   DateTime?
+}
+
+type Photo {
+  id           String
+  imageUrl     String
+  thumbnailUrl String?
+  position     Int
+  caption      String?
+}
+
+enum PendantStatus {
+  DRAFT
+  PUBLISHED
+  UNPUBLISHED
+  ARCHIVED
+}
+
+model Template {
+  id            String   @id @default(auto()) @map("_id") @db.ObjectId
+  name          String
+  description   String?
+  thumbnail     String?
+  status        String   @default("ACTIVE")
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+model ViewEvent {
+  id         String   @id @default(auto()) @map("_id") @db.ObjectId
+  memoryId   String   @db.ObjectId
+  userAgent  String?
+  deviceType String?
+  createdAt  DateTime @default(now())
+}

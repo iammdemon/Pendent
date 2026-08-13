@@ -39,3 +39,9 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+/src/generated/prisma
+
+# Claude Code local/runtime state (machine- and session-specific)
+.claude/settings.local.json
+.claude/scheduled_tasks.lock

@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 600" width="480" height="600">
+  <defs>
+    <radialGradient id="bg5" cx="40%" cy="20%" r="90%">
+      <stop offset="0%" stop-color="#2c0620"/>
+      <stop offset="55%" stop-color="#150209"/>
+      <stop offset="100%" stop-color="#040001"/>
+    </radialGradient>
+    <radialGradient id="glow5" cx="50%" cy="55%" r="36%">
+      <stop offset="0%" stop-color="#ff6fae" stop-opacity="0.5"/>
+      <stop offset="100%" stop-color="#ff6fae" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="soft5" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="6"/>
+    </filter>
+  </defs>
+  <rect width="480" height="600" fill="url(#bg5)"/>
+  <circle cx="240" cy="340" r="160" fill="url(#glow5)"/>
+  <g opacity="0.5" filter="url(#soft5)">
+    <circle cx="120" cy="100" r="3" fill="#ffd7e6"/>
+    <circle cx="370" cy="130" r="3" fill="#ffb6cf"/>
+    <circle cx="410" cy="470" r="2" fill="#fff"/>
+    <circle cx="80" cy="500" r="3" fill="#ffd7e6"/>
+  </g>
+  <path d="M240 270 C240 270 320 210 320 160 C320 128 292 110 268 123 C252 131 240 150 240 150 C240 150 228 131 212 123 C188 110 160 128 160 160 C160 210 240 270 240 270 Z"
+    fill="none" stroke="#ff6fae" stroke-width="2" opacity="0.75" transform="rotate(-5 240 190)"/>
+  <text x="240" y="510" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-style="italic" font-size="30" fill="#ffe3ee" opacity="0.85" letter-spacing="3">Always Yours</text>
+</svg>
