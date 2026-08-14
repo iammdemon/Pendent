@@ -4,7 +4,10 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import prisma from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
-import { slugify } from "@/lib/slug";
+import { slugify, suggestSlug } from "@/lib/slug";
+import { extractYouTubeId } from "@/lib/youtube";
+
+const MAX_AUDIO_BYTES = 6 * 1024 * 1024; // keep in sync with MusicUploader's client-side cap
 
 export type PendantFormState = {
   error?: string;
@@ -31,7 +34,10 @@ function parsePhotos(formData: FormData): PhotoInput[] {
     if (!Array.isArray(parsed)) return [];
     return parsed
       .filter(
-        (p): p is PhotoInput => !!p && typeof p.imageUrl === "string" && p.imageUrl.startsWith("data:image/")
+        (p): p is PhotoInput =>
+          !!p &&
+          typeof p.imageUrl === "string" &&
+          (p.imageUrl.startsWith("https://") || p.imageUrl.startsWith("data:image/"))
       )
       .slice(0, 4)
       .map((p) => ({
@@ -41,6 +47,27 @@ function parsePhotos(formData: FormData): PhotoInput[] {
   } catch {
     return [];
   }
+}
+
+function parseMusic(formData: FormData): { musicSource: "UPLOAD" | "YOUTUBE" | null; musicUrl: string | null } {
+  const source = String(formData.get("musicSource") || "");
+  const url = String(formData.get("musicUrl") || "").trim();
+  if (!url) return { musicSource: null, musicUrl: null };
+
+  if (source === "UPLOAD") {
+    if (!url.startsWith("data:audio/")) return { musicSource: null, musicUrl: null };
+    // base64 encodes 3 bytes as 4 chars — roughly estimate the decoded size.
+    const approxBytes = (url.length * 3) / 4;
+    if (approxBytes > MAX_AUDIO_BYTES) return { musicSource: null, musicUrl: null };
+    return { musicSource: "UPLOAD", musicUrl: url };
+  }
+
+  if (source === "YOUTUBE") {
+    if (!extractYouTubeId(url)) return { musicSource: null, musicUrl: null };
+    return { musicSource: "YOUTUBE", musicUrl: url };
+  }
+
+  return { musicSource: null, musicUrl: null };
 }
 
 function readFields(formData: FormData) {
@@ -87,12 +114,16 @@ export async function createPendant(_prev: PendantFormState, formData: FormData)
     position: i,
     caption: p.caption,
   }));
+  const { musicSource, musicUrl } = parseMusic(formData);
 
   let pendantId: string;
   try {
     const pendant = await prisma.pendant.create({
       data: {
         ...fields,
+        musicEnabled: fields.musicEnabled && !!musicUrl,
+        musicSource,
+        musicUrl,
         templateId: "default",
         photos,
         publishedAt: fields.status === "PUBLISHED" ? new Date() : null,
@@ -131,6 +162,7 @@ export async function updatePendant(
     position: i,
     caption: p.caption,
   }));
+  const { musicSource, musicUrl } = parseMusic(formData);
 
   const nowPublishing = fields.status === "PUBLISHED" && current.status !== "PUBLISHED";
 
@@ -139,6 +171,9 @@ export async function updatePendant(
       where: { id },
       data: {
         ...fields,
+        musicEnabled: fields.musicEnabled && !!musicUrl,
+        musicSource,
+        musicUrl,
         photos,
         publishedAt: nowPublishing ? new Date() : current.publishedAt,
       },
@@ -151,6 +186,43 @@ export async function updatePendant(
   revalidatePath(`/dashboard/pendants/${id}/edit`);
   revalidatePath(`/p/${fields.slug}`);
   return { success: true };
+}
+
+export async function duplicatePendant(id: string) {
+  await requireAdmin();
+  const source = await prisma.pendant.findUnique({ where: { id } });
+  if (!source) return;
+
+  let slug = suggestSlug(source.customerName, source.recipientName);
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const clash = await prisma.pendant.findUnique({ where: { slug } });
+    if (!clash) break;
+    slug = suggestSlug(source.customerName, source.recipientName);
+  }
+
+  const duplicate = await prisma.pendant.create({
+    data: {
+      customerName: source.customerName,
+      recipientName: source.recipientName,
+      title: `${source.title} (copy)`,
+      subtitle: source.subtitle,
+      message: source.message,
+      endingMessage: source.endingMessage,
+      signature: source.signature,
+      specialDate: source.specialDate,
+      templateId: source.templateId,
+      musicEnabled: source.musicEnabled,
+      musicSource: source.musicSource,
+      musicUrl: source.musicUrl,
+      photos: source.photos,
+      slug,
+      status: "DRAFT",
+      publishedAt: null,
+    },
+  });
+
+  revalidatePath("/dashboard");
+  redirect(`/dashboard/pendants/${duplicate.id}/edit`);
 }
 
 export async function deletePendant(id: string) {

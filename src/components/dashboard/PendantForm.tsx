@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import PhotoUploader, { type PendantPhoto } from "./PhotoUploader";
+import MusicUploader, { type PendantMusic } from "./MusicUploader";
 
 const STATUS_OPTIONS = [
   { value: "DRAFT", label: "Draft (only visible via admin preview)" },
@@ -32,6 +33,11 @@ export default function PendantForm({ pendant }: { pendant?: Pendant }) {
   const [photos, setPhotos] = useState<PendantPhoto[]>(
     () => pendant?.photos.map((p) => ({ imageUrl: p.imageUrl, caption: p.caption ?? undefined })) ?? []
   );
+  const [photosUploading, setPhotosUploading] = useState(false);
+  const [music, setMusic] = useState<PendantMusic>(() =>
+    pendant?.musicSource && pendant?.musicUrl ? { source: pendant.musicSource, url: pendant.musicUrl } : null
+  );
+  const [musicEnabled, setMusicEnabled] = useState(pendant?.musicEnabled ?? false);
 
   const publicUrl = useMemo(() => (slug ? `/p/${slug}` : ""), [slug]);
 
@@ -48,6 +54,8 @@ export default function PendantForm({ pendant }: { pendant?: Pendant }) {
   return (
     <form action={formAction} className="flex flex-col gap-8">
       <input type="hidden" name="photosJson" value={JSON.stringify(photos)} />
+      <input type="hidden" name="musicSource" value={music?.source ?? ""} />
+      <input type="hidden" name="musicUrl" value={music?.url ?? ""} />
 
       <section className="flex flex-col gap-4">
         <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">Names</h2>
@@ -102,7 +110,24 @@ export default function PendantForm({ pendant }: { pendant?: Pendant }) {
 
       <section className="flex flex-col gap-4">
         <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">Photos</h2>
-        <PhotoUploader value={photos} onChange={setPhotos} />
+        <PhotoUploader value={photos} onChange={setPhotos} onUploadingChange={setPhotosUploading} />
+      </section>
+
+      <section className="flex flex-col gap-4">
+        <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">Music (optional)</h2>
+        <MusicUploader
+          value={music}
+          onChange={(m) => {
+            setMusic(m);
+            setMusicEnabled(!!m);
+          }}
+        />
+        {music && (
+          <div className="flex items-center gap-2.5">
+            <Switch id="musicEnabled" name="musicEnabled" checked={musicEnabled} onCheckedChange={setMusicEnabled} />
+            <Label htmlFor="musicEnabled">Play on page load (visitors can always mute)</Label>
+          </div>
+        )}
       </section>
 
       <section className="flex flex-col gap-4">
@@ -158,18 +183,14 @@ export default function PendantForm({ pendant }: { pendant?: Pendant }) {
             ))}
           </select>
         </div>
-        <div className="flex items-center gap-2.5">
-          <Switch id="musicEnabled" name="musicEnabled" defaultChecked={pendant?.musicEnabled ?? false} />
-          <Label htmlFor="musicEnabled">Music enabled (reserved — no player wired up yet)</Label>
-        </div>
       </section>
 
       {state.error && <p className="text-sm text-destructive">{state.error}</p>}
       {state.success && <p className="text-sm text-emerald-600 dark:text-emerald-400">Saved.</p>}
 
       <div className="flex items-center gap-3">
-        <Button type="submit" disabled={pending}>
-          {pending ? "Saving…" : isEdit ? "Save changes" : "Create pendant"}
+        <Button type="submit" disabled={pending || photosUploading}>
+          {photosUploading ? "Uploading photos…" : pending ? "Saving…" : isEdit ? "Save changes" : "Create pendant"}
         </Button>
         {isEdit && pendant && (
           <a

@@ -12,6 +12,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import { Cormorant_Garamond, Great_Vibes } from "next/font/google";
+import MusicPlayer, { type PendantMusicValue } from "./MusicPlayer";
 
 const cormorant = Cormorant_Garamond({
   subsets: ["latin"],
@@ -528,10 +529,14 @@ export default function MemoryExperience({
   names = NAMES,
   photos = PHOTO_SRC,
   endingCaption = "Endless Love",
+  music = null,
+  musicAutoPlay = false,
 }: {
   names?: { first: string; second: string };
   photos?: string[];
   endingCaption?: string;
+  music?: PendantMusicValue;
+  musicAutoPlay?: boolean;
 }) {
   const [fitRef, scale] = useFitScale(W, H);
   // Fewer than 4 real photos? Fill the remaining slots with the bundled
@@ -564,6 +569,7 @@ export default function MemoryExperience({
       >
         <Piece glow={1} density={1} accent="#ff2a5e" names={names} photos={displayPhotos} endingCaption={endingCaption} />
       </div>
+      <MusicPlayer music={music} autoPlay={musicAutoPlay} />
     </div>
   );
 }

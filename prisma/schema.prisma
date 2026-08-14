@@ -32,6 +32,8 @@ model Pendant {
   templateId    String
   status        PendantStatus @default(DRAFT)
   musicEnabled  Boolean       @default(false)
+  musicSource   MusicSource?
+  musicUrl      String?
   photos        Photo[]
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
@@ -51,6 +53,11 @@ enum PendantStatus {
   PUBLISHED
   UNPUBLISHED
   ARCHIVED
+}
+
+enum MusicSource {
+  UPLOAD
+  YOUTUBE
 }
 
 model Template {

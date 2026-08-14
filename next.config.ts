@@ -11,10 +11,10 @@ const nextConfig: NextConfig = {
   },
   experimental: {
     serverActions: {
-      // Pendant photos are submitted as base64 data URLs (up to 4, resized
-      // client-side to ~150-250KB each) — comfortably under this, well
-      // above the 1MB default.
-      bodySizeLimit: '8mb',
+      // Pendant photos (4 x ~150-250KB) plus an optional uploaded music
+      // file (up to 6MB raw, ~8MB as base64) can approach ~10MB combined —
+      // this leaves comfortable headroom above the 1MB default.
+      bodySizeLimit: '15mb',
     },
   },
 };

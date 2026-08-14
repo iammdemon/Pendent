@@ -18,6 +18,8 @@ export default async function PendantPreviewPage({ params }: { params: Promise<{
         names={{ first: pendant.customerName, second: pendant.recipientName }}
         photos={photos}
         endingCaption={pendant.endingMessage || "Endless Love"}
+        music={pendant.musicSource && pendant.musicUrl ? { source: pendant.musicSource, url: pendant.musicUrl } : null}
+        musicAutoPlay={pendant.musicEnabled}
       />
     </main>
   );

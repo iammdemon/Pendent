@@ -1,10 +1,13 @@
 "use client";
 
-import { useRef, useState } from "react";
-import { ImagePlus, X, ArrowUp, ArrowDown, Loader2 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ImagePlus, X, ArrowUp, ArrowDown, Loader2, RotateCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { uploadImageToImgbb } from "@/lib/actions/uploadImage";
 
 export type PendantPhoto = { imageUrl: string; caption?: string };
+
+type PendingPhoto = { id: string; file: File; previewUrl: string; error?: string; uploading: boolean };
 
 const MAX_PHOTOS = 4;
 const MAX_EDGE = 1000;
@@ -41,33 +44,68 @@ function resizeToDataUrl(file: File): Promise<string> {
 export default function PhotoUploader({
   value,
   onChange,
+  onUploadingChange,
 }: {
   value: PendantPhoto[];
   onChange: (photos: PendantPhoto[]) => void;
+  /** Fires whenever any photo is actively uploading — lets the parent form block submission until every photo has a real hosted URL. */
+  onUploadingChange?: (uploading: boolean) => void;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
-  const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState<PendingPhoto[]>([]);
   const [error, setError] = useState<string | null>(null);
 
-  const handleFiles = async (files: FileList | null) => {
+  const anyUploading = pending.some((p) => p.uploading);
+  useEffect(() => {
+    onUploadingChange?.(anyUploading);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [anyUploading]);
+
+  const upload = async (entry: PendingPhoto) => {
+    setPending((prev) => prev.map((p) => (p.id === entry.id ? { ...p, uploading: true, error: undefined } : p)));
+    try {
+      const dataUrl = await resizeToDataUrl(entry.file);
+      const result = await uploadImageToImgbb(dataUrl);
+      if (!result.ok) {
+        setPending((prev) => prev.map((p) => (p.id === entry.id ? { ...p, uploading: false, error: result.error } : p)));
+        return;
+      }
+      setPending((prev) => prev.filter((p) => p.id !== entry.id));
+      URL.revokeObjectURL(entry.previewUrl);
+      onChange([...value, { imageUrl: result.url }]);
+    } catch {
+      setPending((prev) =>
+        prev.map((p) => (p.id === entry.id ? { ...p, uploading: false, error: "Upload failed — try again." } : p))
+      );
+    }
+  };
+
+  const handleFiles = (files: FileList | null) => {
     if (!files || !files.length) return;
     setError(null);
-    const room = MAX_PHOTOS - value.length;
+    const room = MAX_PHOTOS - value.length - pending.length;
     if (room <= 0) {
       setError(`You can add up to ${MAX_PHOTOS} photos.`);
       return;
     }
     const picked = Array.from(files).slice(0, room);
-    setBusy(true);
-    try {
-      const resized = await Promise.all(picked.map((f) => resizeToDataUrl(f)));
-      onChange([...value, ...resized.map((imageUrl) => ({ imageUrl }))]);
-    } catch {
-      setError("Couldn't process one of those images — try a different file.");
-    } finally {
-      setBusy(false);
-      if (inputRef.current) inputRef.current.value = "";
-    }
+    const entries: PendingPhoto[] = picked.map((file) => ({
+      id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+      file,
+      previewUrl: URL.createObjectURL(file),
+      uploading: true,
+    }));
+    setPending((prev) => [...prev, ...entries]);
+    for (const entry of entries) upload(entry);
+    if (inputRef.current) inputRef.current.value = "";
+  };
+
+  const removePending = (id: string) => {
+    setPending((prev) => {
+      const entry = prev.find((p) => p.id === id);
+      if (entry) URL.revokeObjectURL(entry.previewUrl);
+      return prev.filter((p) => p.id !== id);
+    });
   };
 
   const remove = (index: number) => onChange(value.filter((_, i) => i !== index));
@@ -78,54 +116,104 @@ export default function PhotoUploader({
     [next[index], next[target]] = [next[target], next[index]];
     onChange(next);
   };
+  const setCaption = (index: number, caption: string) => {
+    const next = [...value];
+    next[index] = { ...next[index], caption: caption || undefined };
+    onChange(next);
+  };
+
+  const totalCount = value.length + pending.length;
 
   return (
     <div className="flex flex-col gap-3">
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {value.map((photo, i) => (
-          <div key={i} className="group relative aspect-[4/5] overflow-hidden rounded-lg border border-border bg-muted">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={photo.imageUrl} alt="" className="h-full w-full object-cover" />
-            <div className="absolute inset-x-0 bottom-0 flex items-center justify-between gap-1 bg-black/60 p-1">
-              <button
-                type="button"
-                onClick={() => move(i, -1)}
-                disabled={i === 0}
-                className="rounded p-1 text-white/90 hover:bg-white/20 disabled:opacity-30"
-                aria-label="Move earlier"
-              >
-                <ArrowUp className="size-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => move(i, 1)}
-                disabled={i === value.length - 1}
-                className="rounded p-1 text-white/90 hover:bg-white/20 disabled:opacity-30"
-                aria-label="Move later"
-              >
-                <ArrowDown className="size-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => remove(i)}
-                className="rounded p-1 text-white/90 hover:bg-white/20"
-                aria-label="Remove photo"
-              >
-                <X className="size-3.5" />
-              </button>
+          <div key={i} className="flex flex-col gap-1">
+            <div className="group relative aspect-[4/5] overflow-hidden rounded-lg border border-border bg-muted">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={photo.imageUrl} alt={photo.caption ?? ""} className="h-full w-full object-cover" />
+              <div className="absolute inset-x-0 bottom-0 flex items-center justify-between gap-1 bg-black/60 p-1">
+                <button
+                  type="button"
+                  onClick={() => move(i, -1)}
+                  disabled={i === 0}
+                  className="rounded p-1 text-white/90 hover:bg-white/20 disabled:opacity-30"
+                  aria-label="Move earlier"
+                >
+                  <ArrowUp className="size-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => move(i, 1)}
+                  disabled={i === value.length - 1}
+                  className="rounded p-1 text-white/90 hover:bg-white/20 disabled:opacity-30"
+                  aria-label="Move later"
+                >
+                  <ArrowDown className="size-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => remove(i)}
+                  className="rounded p-1 text-white/90 hover:bg-white/20"
+                  aria-label="Remove photo"
+                >
+                  <X className="size-3.5" />
+                </button>
+              </div>
+            </div>
+            <input
+              value={photo.caption ?? ""}
+              onChange={(e) => setCaption(i, e.target.value)}
+              placeholder="Caption (optional)"
+              className="w-full rounded-md border border-input bg-background px-2 py-1 text-xs outline-none focus:border-ring"
+            />
+          </div>
+        ))}
+
+        {pending.map((entry) => (
+          <div key={entry.id} className="flex flex-col gap-1">
+            <div className="relative aspect-[4/5] overflow-hidden rounded-lg border border-border bg-muted">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={entry.previewUrl} alt="" className="h-full w-full object-cover opacity-60" />
+              <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 bg-black/40 p-2 text-center">
+                {entry.uploading ? (
+                  <Loader2 className="size-5 animate-spin text-white" />
+                ) : (
+                  <>
+                    <span className="text-[11px] leading-tight text-white">{entry.error}</span>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => upload(entry)}
+                        className="rounded p-1 text-white/90 hover:bg-white/20"
+                        aria-label="Retry upload"
+                      >
+                        <RotateCw className="size-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => removePending(entry.id)}
+                        className="rounded p-1 text-white/90 hover:bg-white/20"
+                        aria-label="Remove"
+                      >
+                        <X className="size-3.5" />
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
             </div>
           </div>
         ))}
 
-        {value.length < MAX_PHOTOS && (
+        {totalCount < MAX_PHOTOS && (
           <button
             type="button"
             onClick={() => inputRef.current?.click()}
-            disabled={busy}
-            className="flex aspect-[4/5] flex-col items-center justify-center gap-1.5 rounded-lg border border-dashed border-border text-muted-foreground hover:bg-muted disabled:opacity-60"
+            className="flex aspect-[4/5] flex-col items-center justify-center gap-1.5 rounded-lg border border-dashed border-border text-muted-foreground hover:bg-muted"
           >
-            {busy ? <Loader2 className="size-5 animate-spin" /> : <ImagePlus className="size-5" />}
-            <span className="text-xs">{busy ? "Processing…" : "Add photo"}</span>
+            <ImagePlus className="size-5" />
+            <span className="text-xs">Add photo</span>
           </button>
         )}
       </div>
@@ -141,9 +229,9 @@ export default function PhotoUploader({
 
       <div className="flex items-center justify-between text-xs text-muted-foreground">
         <span>
-          {value.length} / {MAX_PHOTOS} photos — empty slots use placeholder art on the page.
+          {totalCount} / {MAX_PHOTOS} photos — empty slots use placeholder art on the page.
         </span>
-        {value.length < MAX_PHOTOS && !busy && (
+        {totalCount < MAX_PHOTOS && (
           <Button type="button" variant="outline" size="sm" onClick={() => inputRef.current?.click()}>
             Choose files
           </Button>
