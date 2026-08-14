@@ -7,9 +7,22 @@
  * by hand in the tables below, not generated at runtime, which is what
  * keeps the final heart free of overlaps. Only NAMES and PHOTO_SRC are
  * meant to be edited; everything else is the design.
+ *
+ * The heart's usable interior (where heartPt(t,1) actually draws, roughly
+ * x:19-371 y:269-572 on the 390x844 canvas) is small relative to how much
+ * content lives in it — 4 photos, 8 text labels, and the center name +
+ * caption blocks already claim most of it. lv-photo-5..10 in PHOTOS were
+ * placed by numerically searching that remaining space for positions
+ * whose bounding box (at their given w/h, plus a margin) doesn't
+ * intersect any existing photo/label/center-block box — that's why 5-10
+ * are smaller (34x40) than the original 4 (58-80px): at hero size there
+ * was no room left at all. If you add more photo slots or resize any
+ * existing element, re-run that search rather than eyeballing new
+ * positions — the free space is tight enough that eyeballing reliably
+ * reintroduces overlap.
  */
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import { Cormorant_Garamond, Great_Vibes } from "next/font/google";
 import MusicPlayer, { type PendantMusicValue } from "./MusicPlayer";
@@ -29,7 +42,10 @@ const greatVibes = Great_Vibes({
 });
 
 const NAMES = { first: "LAMIA", second: "EMON" };
-const PHOTO_SRC = ["/images/photo1.svg", "/images/photo2.svg", "/images/photo3.svg", "/images/photo4.svg"];
+// 10 slots, cycling the 5 bundled placeholder images — used to fill any
+// slot the customer hasn't uploaded a real photo for.
+const PLACEHOLDER_SRC = ["/images/photo1.svg", "/images/photo2.svg", "/images/photo3.svg", "/images/photo4.svg", "/images/photo5.svg"];
+const PHOTO_SRC = Array.from({ length: 10 }, (_, i) => PLACEHOLDER_SRC[i % PLACEHOLDER_SRC.length]);
 
 // Authored section lengths (seconds); CUES are the cumulative offsets
 // derived from this list, in order — the composition's single source
@@ -240,11 +256,25 @@ const LABELS: LabelEl[] = [
 ];
 
 type PhotoEl = { id: string; hx: number; hy: number; w: number; h: number; rot: number; at: number; sx: number; sy: number; cAt: number };
+// The first 4 are the original hand-placed "hero" photos. Slots 5-10 are
+// smaller supporting photos — their (hx,hy) positions were solved
+// numerically (not eyeballed) against the exact bounding boxes of every
+// existing photo, label, and the center name/caption blocks, at a margin,
+// specifically so a 10-photo heart stays exactly as overlap-free as the
+// original 4-photo one. See the layout note at the bottom of this file
+// before moving any of lv-photo-5..10 — the free space they fit into is
+// genuinely tight.
 const PHOTOS: PhotoEl[] = [
   { id: "lv-photo-1", hx: 205, hy: 322, w: 66, h: 80, rot: 4, at: 5.8, sx: 208, sy: 386, cAt: CONV + 0.5 },
   { id: "lv-photo-2", hx: 312, hy: 358, w: 58, h: 72, rot: -6, at: 11.8, sx: 296, sy: 240, cAt: CONV + 0.7 },
   { id: "lv-photo-3", hx: 104, hy: 436, w: 62, h: 76, rot: -9, at: 12.6, sx: 74, sy: 632, cAt: CONV + 0.8 },
   { id: "lv-photo-4", hx: 228, hy: 546, w: 62, h: 62, rot: 6, at: 13.4, sx: 306, sy: 574, cAt: CONV + 0.9 },
+  { id: "lv-photo-5", hx: 219, hy: 487, w: 34, h: 40, rot: -5, at: 6.4, sx: 340, sy: 180, cAt: CONV + 0.55 },
+  { id: "lv-photo-6", hx: 175, hy: 491, w: 34, h: 40, rot: 5, at: 12.1, sx: 54, sy: 560, cAt: CONV + 0.65 },
+  { id: "lv-photo-7", hx: 260, hy: 342, w: 34, h: 40, rot: -6, at: 12.9, sx: 350, sy: 520, cAt: CONV + 0.75 },
+  { id: "lv-photo-8", hx: 49, hy: 312, w: 34, h: 40, rot: 7, at: 13.6, sx: 40, sy: 700, cAt: CONV + 0.85 },
+  { id: "lv-photo-9", hx: 100, hy: 278, w: 34, h: 40, rot: -4, at: 14.2, sx: 250, sy: 120, cAt: CONV + 1.0 },
+  { id: "lv-photo-10", hx: 362, hy: 342, w: 34, h: 40, rot: 6, at: 14.8, sx: 120, sy: 700, cAt: CONV + 1.1 },
 ];
 
 // ── Pieces ─────────────────────────────────────────────────────────
@@ -283,6 +313,49 @@ function Glossy({ size, rot, glow }: { size: number; rot: number; glow: number }
           filter: `blur(${size * 0.055}px)`,
         }}
       />
+    </div>
+  );
+}
+
+// Shrinks its own font size until the (single-line) text actually
+// measures within maxWidth, rather than guessing from character count —
+// customer-entered names/captions vary in length and glyph width in ways
+// a heuristic gets wrong. Runs before paint (useLayoutEffect) so there's
+// no visible flash of oversized text, and never wraps (whiteSpace:
+// "nowrap"), so it can only ever get narrower, never taller — which is
+// what keeps it inside the fixed-height center gap the surrounding
+// photos/labels were positioned around.
+function FitText({
+  text,
+  maxWidth,
+  maxFontSize,
+  minFontSize,
+  style,
+}: {
+  text: string;
+  maxWidth: number;
+  maxFontSize: number;
+  minFontSize: number;
+  style?: CSSProperties;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [fontSize, setFontSize] = useState(maxFontSize);
+
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    let size = maxFontSize;
+    el.style.fontSize = `${size}px`;
+    while (el.scrollWidth > maxWidth && size > minFontSize) {
+      size -= 1;
+      el.style.fontSize = `${size}px`;
+    }
+    setFontSize(size);
+  }, [text, maxWidth, maxFontSize, minFontSize]);
+
+  return (
+    <div ref={ref} style={{ ...style, fontSize, whiteSpace: "nowrap" }}>
+      {text}
     </div>
   );
 }
@@ -487,7 +560,6 @@ function Piece({
             position: "absolute",
             left: CX,
             top: CY - 12,
-            width: 300,
             transform: `translate(-50%,-50%) scale(${0.82 + nameIn * 0.18})`,
             opacity: nameIn,
             textAlign: "center",
@@ -496,13 +568,28 @@ function Piece({
             textShadow: `0 0 ${10 * glow}px rgba(255,255,255,.7), 0 0 ${26 * glow}px rgba(255,42,94,1), 0 0 ${54 * glow}px rgba(255,42,94,.7)`,
           }}
         >
-          <div style={{ fontSize: 34, fontWeight: 500, letterSpacing: "0.05em", lineHeight: 1 }}>{names.first}</div>
+          {/* NAME_SAFE_WIDTH (246px) keeps long names from ever reaching the
+              "True Love" / "Love You" labels beside this block — see
+              FitText above and the layout note at the top of this file. */}
+          <FitText
+            text={names.first}
+            maxWidth={246}
+            maxFontSize={34}
+            minFontSize={8}
+            style={{ fontWeight: 500, letterSpacing: "0.05em", lineHeight: 1 }}
+          />
           <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 7, margin: "5px 0" }}>
             <div style={{ width: 44, height: 1, background: "linear-gradient(90deg,rgba(255,42,94,0),rgba(255,180,200,.95))" }} />
             <Glossy size={12} rot={0} glow={glow} />
             <div style={{ width: 44, height: 1, background: "linear-gradient(90deg,rgba(255,180,200,.95),rgba(255,42,94,0))" }} />
           </div>
-          <div style={{ fontSize: 34, fontWeight: 500, letterSpacing: "0.05em", lineHeight: 1 }}>{names.second}</div>
+          <FitText
+            text={names.second}
+            maxWidth={246}
+            maxFontSize={34}
+            minFontSize={8}
+            style={{ fontWeight: 500, letterSpacing: "0.05em", lineHeight: 1 }}
+          />
         </div>
 
         <div
@@ -512,13 +599,21 @@ function Piece({
             top: 676,
             transform: `translate(-50%,-50%) scale(${0.9 + endlessIn * 0.1})`,
             opacity: endlessIn,
-            fontFamily: "var(--font-vibes), cursive",
-            fontSize: 40,
-            color: "#fff2f6",
-            textShadow: `0 0 ${8 * glow}px rgba(255,255,255,.6), 0 0 ${22 * glow}px rgba(255,42,94,.95)`,
           }}
         >
-          {endingCaption}
+          {/* CAPTION_SAFE_WIDTH (200px) matches the exclusion box the
+              photo-position solve used for this block. */}
+          <FitText
+            text={endingCaption}
+            maxWidth={200}
+            maxFontSize={40}
+            minFontSize={10}
+            style={{
+              fontFamily: "var(--font-vibes), cursive",
+              color: "#fff2f6",
+              textShadow: `0 0 ${8 * glow}px rgba(255,255,255,.6), 0 0 ${22 * glow}px rgba(255,42,94,.95)`,
+            }}
+          />
         </div>
       </div>
     </div>
@@ -539,7 +634,7 @@ export default function MemoryExperience({
   musicAutoPlay?: boolean;
 }) {
   const [fitRef, scale] = useFitScale(W, H);
-  // Fewer than 4 real photos? Fill the remaining slots with the bundled
+  // Fewer than 10 real photos? Fill the remaining slots with the bundled
   // placeholder art rather than repeating a real photo across slots.
   const displayPhotos = PHOTO_SRC.map((placeholder, i) => photos[i] || placeholder);
 

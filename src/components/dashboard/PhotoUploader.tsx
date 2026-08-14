@@ -3,15 +3,28 @@
 import { useEffect, useRef, useState } from "react";
 import { ImagePlus, X, ArrowUp, ArrowDown, Loader2, RotateCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { uploadImageToImgbb } from "@/lib/actions/uploadImage";
+import type { UploadImageResult } from "@/lib/imgbb";
 
 export type PendantPhoto = { imageUrl: string; caption?: string };
 
 type PendingPhoto = { id: string; file: File; previewUrl: string; error?: string; uploading: boolean };
 
-const MAX_PHOTOS = 4;
+const MAX_PHOTOS = 10;
 const MAX_EDGE = 1000;
 const JPEG_QUALITY = 0.8;
+
+async function uploadImageToImgbb(dataUrl: string): Promise<UploadImageResult> {
+  try {
+    const res = await fetch("/api/upload-image", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ dataUrl }),
+    });
+    return (await res.json()) as UploadImageResult;
+  } catch {
+    return { ok: false, error: "Couldn't reach the server — check your connection and try again." };
+  }
+}
 
 function resizeToDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -47,7 +60,11 @@ export default function PhotoUploader({
   onUploadingChange,
 }: {
   value: PendantPhoto[];
-  onChange: (photos: PendantPhoto[]) => void;
+  // Accepts a React-style functional update (not just the next array
+  // outright) — multiple photos upload concurrently, so each completion
+  // must append onto whatever the *latest* state is, not a stale closure
+  // over `value` captured back when the upload started.
+  onChange: (photos: PendantPhoto[] | ((prev: PendantPhoto[]) => PendantPhoto[])) => void;
   /** Fires whenever any photo is actively uploading — lets the parent form block submission until every photo has a real hosted URL. */
   onUploadingChange?: (uploading: boolean) => void;
 }) {
@@ -72,7 +89,7 @@ export default function PhotoUploader({
       }
       setPending((prev) => prev.filter((p) => p.id !== entry.id));
       URL.revokeObjectURL(entry.previewUrl);
-      onChange([...value, { imageUrl: result.url }]);
+      onChange((prev) => [...prev, { imageUrl: result.url }]);
     } catch {
       setPending((prev) =>
         prev.map((p) => (p.id === entry.id ? { ...p, uploading: false, error: "Upload failed — try again." } : p))
@@ -126,7 +143,7 @@ export default function PhotoUploader({
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
         {value.map((photo, i) => (
           <div key={i} className="flex flex-col gap-1">
             <div className="group relative aspect-[4/5] overflow-hidden rounded-lg border border-border bg-muted">

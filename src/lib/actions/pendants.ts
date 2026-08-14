@@ -39,7 +39,7 @@ function parsePhotos(formData: FormData): PhotoInput[] {
           typeof p.imageUrl === "string" &&
           (p.imageUrl.startsWith("https://") || p.imageUrl.startsWith("data:image/"))
       )
-      .slice(0, 4)
+      .slice(0, 10)
       .map((p) => ({
         imageUrl: p.imageUrl,
         caption: typeof p.caption === "string" && p.caption ? p.caption : undefined,
