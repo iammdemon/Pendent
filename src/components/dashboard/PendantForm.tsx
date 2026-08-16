@@ -11,6 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import PhotoUploader, { type PendantPhoto } from "./PhotoUploader";
 import MusicUploader, { type PendantMusic } from "./MusicUploader";
+import { LABEL_DEFAULTS } from "@/lib/labelDefaults";
 
 const STATUS_OPTIONS = [
   { value: "DRAFT", label: "Draft (only visible via admin preview)" },
@@ -38,6 +39,9 @@ export default function PendantForm({ pendant }: { pendant?: Pendant }) {
     pendant?.musicSource && pendant?.musicUrl ? { source: pendant.musicSource, url: pendant.musicUrl } : null
   );
   const [musicEnabled, setMusicEnabled] = useState(pendant?.musicEnabled ?? false);
+  const [labels, setLabels] = useState<string[]>(
+    () => Array.from({ length: LABEL_DEFAULTS.length }, (_, i) => pendant?.labels?.[i] ?? "")
+  );
 
   const publicUrl = useMemo(() => (slug ? `/p/${slug}` : ""), [slug]);
 
@@ -56,6 +60,7 @@ export default function PendantForm({ pendant }: { pendant?: Pendant }) {
       <input type="hidden" name="photosJson" value={JSON.stringify(photos)} />
       <input type="hidden" name="musicSource" value={music?.source ?? ""} />
       <input type="hidden" name="musicUrl" value={music?.url ?? ""} />
+      <input type="hidden" name="labelsJson" value={JSON.stringify(labels)} />
 
       <section className="flex flex-col gap-4">
         <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">Names</h2>
@@ -111,6 +116,33 @@ export default function PendantForm({ pendant }: { pendant?: Pendant }) {
       <section className="flex flex-col gap-4">
         <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">Photos</h2>
         <PhotoUploader value={photos} onChange={setPhotos} onUploadingChange={setPhotosUploading} />
+      </section>
+
+      <section className="flex flex-col gap-4">
+        <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">Decorative phrases (optional)</h2>
+        <p className="text-xs text-muted-foreground">
+          Leave any of these blank to use the default shown as a placeholder. Each phrase sits in a fixed, tight
+          spot on the page — longer replacement text automatically shrinks to fit, so it can never overlap a
+          photo or another phrase.
+        </p>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {LABEL_DEFAULTS.map((placeholder, i) => (
+            <div key={i} className="flex flex-col gap-1.5">
+              <Label htmlFor={`label-${i}`}>Phrase {i + 1}</Label>
+              <Input
+                id={`label-${i}`}
+                value={labels[i] ?? ""}
+                onChange={(e) => {
+                  const next = [...labels];
+                  next[i] = e.target.value;
+                  setLabels(next);
+                }}
+                placeholder={placeholder}
+                maxLength={60}
+              />
+            </div>
+          ))}
+        </div>
       </section>
 
       <section className="flex flex-col gap-4">

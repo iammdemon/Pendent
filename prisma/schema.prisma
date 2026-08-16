@@ -35,6 +35,10 @@ model Pendant {
   musicSource   MusicSource?
   musicUrl      String?
   photos        Photo[]
+  // Up to 8 custom decorative phrases, in the fixed on-page order (see
+  // LABELS in MemoryExperience.tsx). A blank/missing entry falls back to
+  // that slot's original phrase — this array does not need to be full length.
+  labels        String[]
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
   publishedAt   DateTime?

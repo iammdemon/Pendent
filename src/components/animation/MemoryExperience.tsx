@@ -26,6 +26,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import { Cormorant_Garamond, Great_Vibes } from "next/font/google";
 import MusicPlayer, { type PendantMusicValue } from "./MusicPlayer";
+import { LABEL_DEFAULTS } from "@/lib/labelDefaults";
 
 const cormorant = Cormorant_Garamond({
   subsets: ["latin"],
@@ -243,16 +244,35 @@ HEART_TS.forEach((t, i) => {
   });
 });
 
-type LabelEl = { text: string; hx: number; hy: number; rot: number; size: number; at: number; sx: number; sy: number; cAt: number; ph?: number; amp?: number };
+type LabelEl = {
+  text: string;
+  hx: number;
+  hy: number;
+  rot: number;
+  size: number;
+  at: number;
+  sx: number;
+  sy: number;
+  cAt: number;
+  ph?: number;
+  amp?: number;
+  // Safe footprint for this exact position, measured from the original
+  // (un-edited) phrase's real rendered size — see FitLabelText below and
+  // the layout note at the top of this file. Customized text is bounded
+  // to this same box (shrinking if needed), so it can never grow past
+  // what this position was ever proven safe for, regardless of wording.
+  maxWidth: number;
+  maxLines: 1 | 2;
+};
 const LABELS: LabelEl[] = [
-  { text: "Soulmate", hx: 122, hy: 316, rot: -7, size: 24, at: 3.25, sx: 168, sy: 566, cAt: CONV + 0.55, ph: 0.4, amp: 9 },
-  { text: "True\nLove", hx: 66, hy: 360, rot: -4, size: 21, at: 8.7, sx: 78, sy: 268, cAt: CONV + 0.75 },
-  { text: "Always &\nForever", hx: 302, hy: 294, rot: 6, size: 21, at: 9.5, sx: 300, sy: 660, cAt: CONV + 0.65 },
-  { text: "Love\nYou", hx: 340, hy: 412, rot: 3, size: 21, at: 10.3, sx: 156, sy: 478, cAt: CONV + 0.85 },
-  { text: "You & Me", hx: 98, hy: 500, rot: -3, size: 20, at: 15.2, sx: 128, sy: 168, cAt: CONV + 0.95 },
-  { text: "Forever", hx: 306, hy: 478, rot: 4, size: 21, at: 15.8, sx: 84, sy: 486, cAt: CONV + 1.0 },
-  { text: "My Love", hx: 140, hy: 534, rot: -4, size: 21, at: 16.4, sx: 296, sy: 448, cAt: CONV + 1.1 },
-  { text: "Always\nYours", hx: 292, hy: 536, rot: 4, size: 20, at: 17.0, sx: 196, sy: 712, cAt: CONV + 1.15 },
+  { text: LABEL_DEFAULTS[0], hx: 122, hy: 316, rot: -7, size: 24, at: 3.25, sx: 168, sy: 566, cAt: CONV + 0.55, ph: 0.4, amp: 9, maxWidth: 100, maxLines: 1 },
+  { text: LABEL_DEFAULTS[1], hx: 66, hy: 360, rot: -4, size: 21, at: 8.7, sx: 78, sy: 268, cAt: CONV + 0.75, maxWidth: 48, maxLines: 2 },
+  { text: LABEL_DEFAULTS[2], hx: 302, hy: 294, rot: 6, size: 21, at: 9.5, sx: 300, sy: 660, cAt: CONV + 0.65, maxWidth: 92, maxLines: 2 },
+  { text: LABEL_DEFAULTS[3], hx: 340, hy: 412, rot: 3, size: 21, at: 10.3, sx: 156, sy: 478, cAt: CONV + 0.85, maxWidth: 48, maxLines: 2 },
+  { text: LABEL_DEFAULTS[4], hx: 98, hy: 500, rot: -3, size: 20, at: 15.2, sx: 128, sy: 168, cAt: CONV + 0.95, maxWidth: 90, maxLines: 1 },
+  { text: LABEL_DEFAULTS[5], hx: 306, hy: 478, rot: 4, size: 21, at: 15.8, sx: 84, sy: 486, cAt: CONV + 1.0, maxWidth: 76, maxLines: 1 },
+  { text: LABEL_DEFAULTS[6], hx: 140, hy: 534, rot: -4, size: 21, at: 16.4, sx: 296, sy: 448, cAt: CONV + 1.1, maxWidth: 82, maxLines: 1 },
+  { text: LABEL_DEFAULTS[7], hx: 292, hy: 536, rot: 4, size: 20, at: 17.0, sx: 196, sy: 712, cAt: CONV + 1.15, maxWidth: 66, maxLines: 2 },
 ];
 
 type PhotoEl = { id: string; hx: number; hy: number; w: number; h: number; rot: number; at: number; sx: number; sy: number; cAt: number };
@@ -360,6 +380,57 @@ function FitText({
   );
 }
 
+// Like FitText, but for the decorative labels: those are allowed to wrap
+// onto a second line (several of the original phrases already do, e.g.
+// "Always & Forever"), so fitting is 2D — shrink font size until the text
+// both stays within maxWidth *and* uses no more than maxLines, rather than
+// forcing everything onto one line. maxWidth/maxLines come from the
+// *original* phrase's own measured footprint (see the LABELS table), so
+// unedited or similar-length replacement text renders identically to
+// today, and only genuinely longer custom text shrinks.
+function FitLabelText({
+  text,
+  maxWidth,
+  maxLines,
+  maxFontSize,
+  minFontSize,
+  style,
+}: {
+  text: string;
+  maxWidth: number;
+  maxLines: number;
+  maxFontSize: number;
+  minFontSize: number;
+  style?: CSSProperties;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [fontSize, setFontSize] = useState(maxFontSize);
+
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    let size = maxFontSize;
+    el.style.fontSize = `${size}px`;
+    while (size > minFontSize) {
+      const singleLineHeight = size * 1.12;
+      const linesUsed = Math.round(el.scrollHeight / singleLineHeight);
+      if (linesUsed <= maxLines) break;
+      size -= 1;
+      el.style.fontSize = `${size}px`;
+    }
+    setFontSize(size);
+  }, [text, maxLines, maxFontSize, minFontSize]);
+
+  return (
+    <div
+      ref={ref}
+      style={{ ...style, fontSize, width: maxWidth, whiteSpace: "normal", overflowWrap: "break-word", lineHeight: 1.12 }}
+    >
+      {text}
+    </div>
+  );
+}
+
 function Bloom({ T, glow }: { T: number; glow: number }) {
   const grow = MOTION.glide(T, CONV + 0.3, 22.6);
   const breathe = 1 + Math.sin(T * 0.9) * 0.012;
@@ -402,6 +473,7 @@ function Piece({
   names,
   photos,
   endingCaption,
+  labels,
 }: {
   glow: number;
   density: number;
@@ -409,6 +481,7 @@ function Piece({
   names: { first: string; second: string };
   photos: string[];
   endingCaption: string;
+  labels: string[];
 }) {
   const { T, CUES, total } = useCompositionClock(SCENES);
 
@@ -538,19 +611,24 @@ function Piece({
                 top: pos.y,
                 transform: `translate(-50%,-50%) rotate(${e.rot * (1 - pos.p * 0.4)}deg) scale(${0.88 + a * 0.12})`,
                 opacity: a,
-                whiteSpace: "pre-line",
-                textAlign: "center",
-                lineHeight: 1.08,
-                fontFamily: "var(--font-cormorant), Georgia, serif",
-                fontStyle: "italic",
-                fontWeight: 600,
-                fontSize: e.size,
-                color: "#fff5f8",
-                letterSpacing: "0.01em",
-                textShadow: `0 0 ${7 * glow}px rgba(255,255,255,.55), 0 0 ${16 * glow}px rgba(255,42,94,.95), 0 0 ${38 * glow}px rgba(255,42,94,.6)`,
               }}
             >
-              {e.text}
+              <FitLabelText
+                text={labels[i] || e.text}
+                maxWidth={e.maxWidth}
+                maxLines={e.maxLines}
+                maxFontSize={e.size}
+                minFontSize={9}
+                style={{
+                  textAlign: "center",
+                  fontFamily: "var(--font-cormorant), Georgia, serif",
+                  fontStyle: "italic",
+                  fontWeight: 600,
+                  color: "#fff5f8",
+                  letterSpacing: "0.01em",
+                  textShadow: `0 0 ${7 * glow}px rgba(255,255,255,.55), 0 0 ${16 * glow}px rgba(255,42,94,.95), 0 0 ${38 * glow}px rgba(255,42,94,.6)`,
+                }}
+              />
             </div>
           );
         })}
@@ -624,12 +702,15 @@ export default function MemoryExperience({
   names = NAMES,
   photos = PHOTO_SRC,
   endingCaption = "Endless Love",
+  labels,
   music = null,
   musicAutoPlay = false,
 }: {
   names?: { first: string; second: string };
   photos?: string[];
   endingCaption?: string;
+  /** Up to 8 custom decorative phrases (in the fixed LABELS order); a blank/missing entry falls back to that slot's original phrase. */
+  labels?: (string | undefined | null)[];
   music?: PendantMusicValue;
   musicAutoPlay?: boolean;
 }) {
@@ -637,6 +718,7 @@ export default function MemoryExperience({
   // Fewer than 10 real photos? Fill the remaining slots with the bundled
   // placeholder art rather than repeating a real photo across slots.
   const displayPhotos = PHOTO_SRC.map((placeholder, i) => photos[i] || placeholder);
+  const displayLabels = LABELS.map((l, i) => labels?.[i] || l.text);
 
   useEffect(() => {
     const prevOverflow = document.body.style.overflow;
@@ -662,7 +744,15 @@ export default function MemoryExperience({
           boxShadow: "0 20px 60px rgba(0,0,0,0.4)",
         }}
       >
-        <Piece glow={1} density={1} accent="#ff2a5e" names={names} photos={displayPhotos} endingCaption={endingCaption} />
+        <Piece
+          glow={1}
+          density={1}
+          accent="#ff2a5e"
+          names={names}
+          photos={displayPhotos}
+          endingCaption={endingCaption}
+          labels={displayLabels}
+        />
       </div>
       <MusicPlayer music={music} autoPlay={musicAutoPlay} />
     </div>

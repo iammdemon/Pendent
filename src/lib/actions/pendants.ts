@@ -49,6 +49,23 @@ function parsePhotos(formData: FormData): PhotoInput[] {
   }
 }
 
+const LABEL_COUNT = 8;
+const MAX_LABEL_LENGTH = 60; // generous sanity cap — the page itself shrinks text to fit regardless
+
+function parseLabels(formData: FormData): string[] {
+  const raw = formData.get("labelsJson");
+  if (typeof raw !== "string" || !raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .slice(0, LABEL_COUNT)
+      .map((v) => (typeof v === "string" ? v.trim().slice(0, MAX_LABEL_LENGTH) : ""));
+  } catch {
+    return [];
+  }
+}
+
 function parseMusic(formData: FormData): { musicSource: "UPLOAD" | "YOUTUBE" | null; musicUrl: string | null } {
   const source = String(formData.get("musicSource") || "");
   const url = String(formData.get("musicUrl") || "").trim();
@@ -115,6 +132,7 @@ export async function createPendant(_prev: PendantFormState, formData: FormData)
     caption: p.caption,
   }));
   const { musicSource, musicUrl } = parseMusic(formData);
+  const labels = parseLabels(formData);
 
   let pendantId: string;
   try {
@@ -126,6 +144,7 @@ export async function createPendant(_prev: PendantFormState, formData: FormData)
         musicUrl,
         templateId: "default",
         photos,
+        labels,
         publishedAt: fields.status === "PUBLISHED" ? new Date() : null,
       },
     });
@@ -163,6 +182,7 @@ export async function updatePendant(
     caption: p.caption,
   }));
   const { musicSource, musicUrl } = parseMusic(formData);
+  const labels = parseLabels(formData);
 
   const nowPublishing = fields.status === "PUBLISHED" && current.status !== "PUBLISHED";
 
@@ -175,6 +195,7 @@ export async function updatePendant(
         musicSource,
         musicUrl,
         photos,
+        labels,
         publishedAt: nowPublishing ? new Date() : current.publishedAt,
       },
     });
@@ -215,6 +236,7 @@ export async function duplicatePendant(id: string) {
       musicSource: source.musicSource,
       musicUrl: source.musicUrl,
       photos: source.photos,
+      labels: source.labels,
       slug,
       status: "DRAFT",
       publishedAt: null,
